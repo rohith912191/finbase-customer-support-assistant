@@ -11,6 +11,7 @@ langchain-text-splitters==1.2.0
 
 # Vector store (also provides the ONNX MiniLM embedding model)
 chromadb==1.5.9
+tokenizers==0.23.3  # 1.x breaks ChromaDB's ONNX embedder
 
 # LLM (Gemini - official current SDK)
 google-genai==3.12.0
