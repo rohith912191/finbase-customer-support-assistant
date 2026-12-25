@@ -1,0 +1,10 @@
+**/venv
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+frontend/dist
+backend/vector_store
+backend/processed
+backend/.env
+.git
