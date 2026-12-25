@@ -12,7 +12,6 @@ RUN npm run build
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    HF_HOME=/app/.cache/huggingface \
     FRONTEND_DIST=/app/frontend/dist
 
 WORKDIR /app/backend
@@ -24,7 +23,7 @@ COPY --from=frontend /frontend/dist /app/frontend/dist
 
 # Bake the embedding model and the vector index into the image, so a cold start
 # needs no download and the index survives restarts on hosts with ephemeral disks.
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')" \
+RUN python -c "from app.services.embeddings import get_model; get_model()" \
  && python -m app.ingest
 
 # Hosts such as Render / Hugging Face Spaces provide PORT.

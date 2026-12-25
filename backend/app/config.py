@@ -36,7 +36,7 @@ def _bool(name: str, default: bool) -> bool:
 class Settings:
     # LLM
     llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY") or os.getenv("GEMINI_API_KEY", ""))
-    llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "gemini-2.5-flash"))
+    llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "gemini-3.5-flash-lite"))
     llm_timeout_s: int = field(default_factory=lambda: _int("LLM_TIMEOUT_SECONDS", 30))
 
     # Paths

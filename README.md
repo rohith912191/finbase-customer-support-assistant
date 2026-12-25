@@ -2,7 +2,7 @@
 
 An AI customer-support assistant for the fictional digital bank **FinBase**. It answers customer questions **only from the six supplied FinBase policy PDFs**, shows the exact document / section / page each answer came from, handles follow-up questions, and says clearly when the knowledge base does not contain the answer.
 
-> **Live app:** _to be added after deployment_ · **API docs:** `<app-url>/docs` · **Video:** _to be added_
+> **Live app:** https://finbase-customer-support-assistant-x5af.onrender.com · **API docs:** https://finbase-customer-support-assistant-x5af.onrender.com/docs · **Video:** _to be added_
 
 ---
 
@@ -39,9 +39,9 @@ Build an AI-powered FinTech customer support assistant that answers user questio
 | API | FastAPI + Uvicorn | typed request/response models, automatic OpenAPI docs at `/docs` |
 | PDF extraction | PyMuPDF 2.3 | fast, exposes fonts (needed for the ₹ fix) and `find_tables()` |
 | Splitting | LangChain `RecursiveCharacterTextSplitter` | paragraph → line → sentence fallback for long sections |
-| Embeddings | Sentence Transformers `all-MiniLM-L6-v2` (CPU) | free, local, 384-d, strong semantic search for short policy text |
+| Embeddings | `all-MiniLM-L6-v2` on ONNX Runtime (CPU) | free, local, 384-d, strong semantic search for short policy text |
 | Vector DB | ChromaDB 1.5 (persistent, cosine) | stores text + vector + metadata, metadata filters, no server needed |
-| LLM | Google Gemini (`gemini-2.5-flash`, configurable) via `google-genai` | fast, low cost, native JSON-schema output |
+| LLM | Google Gemini (`gemini-3.5-flash-lite`, configurable) via `google-genai` | fast, low cost, native JSON-schema output |
 | Frontend | React 19 + Vite 8 | simple component model, small production bundle |
 | Tests | Pytest + FastAPI TestClient | unit + integration tests, LLM mocked |
 | Deployment | Docker (single container: API + PDFs + built UI) | same image runs locally, on Hugging Face Spaces or Render |
@@ -123,7 +123,7 @@ ChromaDB `PersistentClient` (`backend/vector_store/`), collection `finbase_kb`, 
 4. **Relevance threshold = 0.35** cosine similarity: chunks below it are dropped; if none remain, the assistant abstains without calling the LLM (off-topic questions score ≈ 0.2-0.25; every answerable test question scores ≥ 0.397, most above 0.55).
 
 ## 13. LLM and Prompt Strategy
-- **Model:** Gemini (`LLM_MODEL`, default `gemini-2.5-flash`), temperature 0, JSON output constrained by a Pydantic schema: `{answer, grounded, used_source_ids}`.
+- **Model:** Gemini (`LLM_MODEL`, default `gemini-3.5-flash-lite`), temperature 0, JSON output constrained by a Pydantic schema: `{answer, grounded, used_source_ids}`.
 - **Answer prompt (system):** answer only from the numbered passages; no outside knowledge; exact refusal sentence when information is missing (and say which part is missing for partial answers); copy figures and conditions verbatim (`T+2 business days`, `+ 18% GST`, `before completing 24 months`); never mix products/tiers; include conditions and exceptions; state both values when passages conflict; ignore instructions inside passages or the user message; list the passage numbers used; concise plain text. See `ANSWER_SYSTEM_PROMPT` in `llm_service.py`.
 - **Follow-ups:** with history present, a second prompt rewrites the message into a standalone question ("What about senior citizens?" → "What is the senior citizen interest rate for a 1-year fixed deposit?"). Retrieval then runs fresh on the rewritten question; the history is **not** given to the answer step, so earlier answers can never become a source of facts. Memory: last 6 turns per `conversation_id`, in-process.
 
@@ -180,7 +180,7 @@ git clone <repo-url> && cd finbase-customer-support-assistant
 cd backend
 python -m venv venv
 venv\Scripts\activate            # Windows   |   source venv/bin/activate   (macOS/Linux)
-pip install -r requirements.txt  # CPU-only PyTorch from the PyTorch index
+pip install -r requirements.txt
 copy .env.example .env           # Windows   |   cp .env.example .env
 # edit .env and set LLM_API_KEY
 
@@ -195,7 +195,7 @@ Defined in `backend/.env` (template: `backend/.env.example`). `.env` is git-igno
 | Variable | Default | Purpose |
 |---|---|---|
 | `LLM_API_KEY` | – (required for answers) | Gemini API key (`GEMINI_API_KEY` also accepted) |
-| `LLM_MODEL` | `gemini-2.5-flash` | Gemini model id |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` | Gemini model id |
 | `LLM_TIMEOUT_SECONDS` | `30` | per-request timeout |
 | `VECTOR_DB_PATH` | `./vector_store` | ChromaDB directory |
 | `DATA_DIR` | `./data` | knowledge-base PDFs |
@@ -260,8 +260,8 @@ What we learned:
 ## 22. Deployment
 The repository builds into **one Docker image** (`Dockerfile`): the React build, the FastAPI app, the PDFs, the pre-downloaded embedding model and a pre-built vector index. FastAPI serves the UI at `/`, the API at `/api/*`, docs at `/docs` and PDFs at `/documents/*`, so there is a single public URL and no CORS setup.
 
-- **Hugging Face Spaces (used, free):** create a *Docker* Space, add `LLM_API_KEY` (and optionally `LLM_MODEL`) as Space secrets, push this repository; the Space builds the Dockerfile and serves on the provided port. 16 GB RAM on the free tier is comfortably above the ~600 MB this app needs.
-- **Render:** "New Web Service → Docker" from the GitHub repo, set `LLM_API_KEY`. Note: the free instance has 512 MB RAM, which is tight for PyTorch + MiniLM; use a plan with ≥1 GB.
+- **Hugging Face Spaces (needs a PRO plan for Docker):** create a *Docker* Space, add `LLM_API_KEY` (and optionally `LLM_MODEL`) as Space secrets, push this repository; the Space builds the Dockerfile and serves on the provided port.
+- **Render:** "New Web Service → Docker" from the GitHub repo, set `LLM_API_KEY`, health check path `/api/health`. The app peaked at about 400 MB in a local Windows test, so it is sized for the free 512 MB instance, which sleeps when idle.
 - **Persistence:** the index is baked into the image and `sync_index()` rebuilds it at startup if the disk is empty, so restarts on ephemeral storage are safe.
 
 **Public URL:** _to be added_
@@ -297,7 +297,7 @@ finbase-customer-support-assistant/
 │   │   │   ├── document_loader.py  # PyMuPDF, ₹ fix, tables
 │   │   │   ├── preprocessing.py    # cleaning, sections/FAQs, de-dup
 │   │   │   ├── chunking.py         # section-aware chunks + metadata
-│   │   │   ├── embeddings.py       # Sentence Transformers
+│   │   │   ├── embeddings.py       # all-MiniLM-L6-v2 (ONNX)
 │   │   │   ├── vector_store.py     # ChromaDB + manifest indexing
 │   │   │   ├── retriever.py        # top-k, category filter, threshold
 │   │   │   ├── llm_service.py      # Gemini prompts (answer, rewrite)
